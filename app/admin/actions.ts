@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { checkAdmin } from '@/lib/admin-auth'
-import { emailEnabled } from '@/lib/email'
+import { emailEnabled, sendReviewRequest } from '@/lib/email'
 import { customerSchema } from '@/lib/checkout-schema'
 import { products, getVariant } from '@/lib/catalog'
 import { getStore } from '@/lib/db'
@@ -65,7 +65,8 @@ export async function deliveredAction(fd: FormData) {
   await guard()
   const o = await markDelivered(id.parse(fd.get('orderId')))
   if (!o || o.status !== 'delivered') back(fd, 'Only dispatched orders can be marked delivered', 'err')
-  back(fd, `${o.number} marked delivered`)
+  const asked = fd.get('review') === 'on' && (await sendReviewRequest(o))
+  back(fd, `${o.number} marked delivered${asked ? ' · review request emailed' : fd.get('review') === 'on' ? ' · email is off, so no review request was sent' : ''}`)
 }
 
 export async function cancelAction(fd: FormData) {
@@ -222,21 +223,25 @@ export async function removeSubscriberAction(fd: FormData) {
   back(fd, removed ? `${email} removed` : 'Not found', removed ? 'ok' : 'err')
 }
 
+/** the home page and product pages quote reviews: refresh them when one goes up or comes down */
+function refreshReviews() {
+  revalidatePath('/')
+  revalidatePath('/fragrances/[slug]', 'page')
+}
+
 export async function removeFeedbackAction(fd: FormData) {
   await guard()
   const removed = await (await getStore()).removeFeedback(String(fd.get('feedbackId') ?? ''))
-  back(fd, removed ? 'Feedback removed' : 'Not found', removed ? 'ok' : 'err')
+  if (removed) refreshReviews()
+  back(fd, removed ? 'Review deleted' : 'Not found', removed ? 'ok' : 'err')
 }
 
 export async function publishFeedbackAction(fd: FormData) {
   await guard()
   const on = fd.get('on') === '1'
   const ok = await (await getStore()).publishFeedback(String(fd.get('feedbackId') ?? ''), on)
-  if (ok) {
-    revalidatePath('/')
-    revalidatePath('/fragrances/[slug]', 'page')
-  }
-  back(fd, ok ? (on ? 'Shown on the site' : 'Taken off the site') : 'Only feedback the client agreed to share can be shown', ok ? 'ok' : 'err')
+  if (ok) refreshReviews()
+  back(fd, ok ? (on ? 'Approved: it is on the site' : 'Taken down from the site') : 'Only feedback the client agreed to share can be shown', ok ? 'ok' : 'err')
 }
 
 /* ---------------- leads ---------------- */
@@ -246,11 +251,11 @@ export async function leadStatusAction(fd: FormData) {
   const status = z.enum(['open', 'contacted', 'closed']).safeParse(fd.get('status'))
   if (!status.success) back(fd, 'Unknown status', 'err')
   const ok = await (await getStore()).setLeadStatus(String(fd.get('leadId') ?? ''), status.data)
-  back(fd, ok ? (status.data === 'contacted' ? 'Marked as contacted' : 'Reopened') : 'Not found', ok ? 'ok' : 'err')
+  back(fd, ok ? (status.data === 'contacted' ? 'Marked as done' : 'Reopened') : 'Not found', ok ? 'ok' : 'err')
 }
 
 export async function removeLeadAction(fd: FormData) {
   await guard()
   const ok = await (await getStore()).removeLead(String(fd.get('leadId') ?? ''))
-  back(fd, ok ? 'Lead removed' : 'Not found', ok ? 'ok' : 'err')
+  back(fd, ok ? 'Lead deleted' : 'Not found', ok ? 'ok' : 'err')
 }

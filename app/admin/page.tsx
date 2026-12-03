@@ -1,81 +1,112 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { checkAdmin } from '@/lib/admin-auth'
 import { getStore, storageDurable } from '@/lib/db'
 import { emailEnabled } from '@/lib/email'
 import { razorpayEnabled } from '@/lib/razorpay'
-import Overview from './_sections/Overview'
+import { isWaiting } from '@/lib/reviews'
+import Today from './_sections/Today'
 import Orders from './_sections/Orders'
-import Inventory from './_sections/Inventory'
-import Customers from './_sections/Customers'
+import Reviews from './_sections/Reviews'
+import People from './_sections/People'
+import Stock from './_sections/Stock'
 import Insights from './_sections/Insights'
-import Salon from './_sections/Salon'
-import FeedbackList from './_sections/Feedback'
-import Leads from './_sections/Leads'
+import { toFollowUp } from './_sections/shared'
 import styles from './Admin.module.css'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'House admin', robots: { index: false, follow: false } }
 
 const TABS = [
-  { key: 'overview', label: 'Overview' },
+  { key: 'today', label: 'Today' },
   { key: 'orders', label: 'Orders' },
-  { key: 'leads', label: 'Leads' },
-  { key: 'inventory', label: 'Inventory' },
-  { key: 'customers', label: 'Customers' },
+  { key: 'reviews', label: 'Reviews' },
+  { key: 'people', label: 'People' },
+  { key: 'stock', label: 'Stock' },
   { key: 'insights', label: 'Insights' },
-  { key: 'salon', label: 'Salon' },
-  { key: 'feedback', label: 'Feedback' },
 ] as const
+
+/** Links from before the tabs were merged still land in the right place. */
+const OLD: Record<string, string> = {
+  overview: 'tab=today',
+  inventory: 'tab=stock',
+  feedback: 'tab=reviews',
+  leads: 'tab=people',
+  customers: 'tab=people&view=customers',
+  salon: 'tab=people&view=salon',
+}
 
 export default async function AdminPage(props: PageProps<'/admin'>) {
   if (!checkAdmin((await headers()).get('authorization'))) notFound()
   const sp = await props.searchParams
   const str = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '')
-  const tab = TABS.find((t) => t.key === str('tab'))?.key ?? 'overview'
+  if (OLD[str('tab')]) redirect(`/admin?${OLD[str('tab')]}${str('view') && str('tab') === 'leads' ? `&view=${str('view')}` : ''}`)
+  const tab = TABS.find((t) => t.key === str('tab'))?.key ?? 'today'
   const ok = str('ok')
   const err = str('err')
   const store = await getStore()
 
+  // what is waiting on the house, shown on the tabs
+  const [orders, feedback, leads] = await Promise.all([store.listOrders(), store.listFeedback(), store.listLeads()])
+  const badge: Partial<Record<(typeof TABS)[number]['key'], number>> = {
+    orders: orders.filter((o) => o.status === 'paid').length,
+    reviews: feedback.filter(isWaiting).length,
+    people: toFollowUp(leads, orders).length,
+  }
+
+  const sys = [
+    { label: store.kind === 'postgres' ? 'Database' : 'Local files', tone: store.kind === 'postgres' ? 'on' : storageDurable() ? 'warn' : 'off' },
+    { label: razorpayEnabled() ? 'Razorpay' : 'Payments off', tone: razorpayEnabled() ? 'on' : 'off' },
+    { label: emailEnabled() ? 'Email' : 'Email off', tone: emailEnabled() ? 'on' : 'warn' },
+  ] as const
+
   return (
-    <section className={styles.admin} data-header="light">
-      <header className={styles.head}>
-        <p className="t-eyebrow">House admin</p>
-        <h1 className="t-title">The ledger</h1>
-        <div className={styles.sys}>
-          <span className={store.kind === 'postgres' ? styles.on : storageDurable() ? styles.warn : styles.off}>
-            Storage · {store.kind === 'postgres' ? 'Postgres' : 'local files'}
-          </span>
-          <span className={razorpayEnabled() ? styles.on : styles.off}>Payments · {razorpayEnabled() ? 'Razorpay' : 'not configured'}</span>
-          <span className={emailEnabled() ? styles.on : styles.warn}>Email · {emailEnabled() ? 'on' : 'off'}</span>
-        </div>
-        {!storageDurable() && (
-          <p className={styles.alert}>
-            This host cannot keep files. Set DATABASE_URL before taking reservations — checkout is paused until then.
+    <section className={styles.admin}>
+      <div className={styles.top}>
+        <header className={styles.bar}>
+          <p className={styles.brand}>
+            After Bells <span>Admin</span>
           </p>
-        )}
-      </header>
-
-      <nav className={styles.mainTabs} aria-label="Admin sections">
-        {TABS.map((t) => (
-          <a key={t.key} href={`/admin?tab=${t.key}`} className={t.key === tab ? styles.mainTabOn : ''} aria-current={t.key === tab ? 'page' : undefined}>
-            {t.label}
+          <ul className={styles.sys} aria-label="System">
+            {sys.map((s) => (
+              <li key={s.label} className={styles[s.tone]} title={s.tone === 'on' ? 'Working' : 'Needs attention'}>
+                {s.label}
+              </li>
+            ))}
+          </ul>
+          <a href="/" target="_blank" rel="noreferrer" className={styles.siteLink}>
+            View site ↗
           </a>
-        ))}
-      </nav>
+        </header>
+        <nav className={styles.mainTabs} aria-label="Admin sections">
+          {TABS.map((t) => (
+            <a key={t.key} href={`/admin?tab=${t.key}`} className={t.key === tab ? styles.mainTabOn : ''} aria-current={t.key === tab ? 'page' : undefined}>
+              {t.label}
+              {badge[t.key] ? <span className={styles.count}>{badge[t.key]}</span> : null}
+            </a>
+          ))}
+        </nav>
+      </div>
 
-      {ok && <p className={styles.flashOk}>{ok}</p>}
-      {err && <p className={styles.flashErr}>{err}</p>}
+      {!storageDurable() && <p className={styles.alert}>This host cannot keep files. Set DATABASE_URL before taking orders. Checkout is paused until then.</p>}
+      {ok && (
+        <p className={styles.flashOk} role="status">
+          {ok}
+        </p>
+      )}
+      {err && (
+        <p className={styles.flashErr} role="alert">
+          {err}
+        </p>
+      )}
 
-      {tab === 'overview' && <Overview store={store} />}
-      {tab === 'orders' && <Orders store={store} view={str('view')} q={str('q')} />}
-      {tab === 'leads' && <Leads store={store} view={str('view')} />}
-      {tab === 'inventory' && <Inventory store={store} />}
-      {tab === 'customers' && <Customers store={store} />}
+      {tab === 'today' && <Today store={store} orders={orders} feedback={feedback} leads={leads} />}
+      {tab === 'orders' && <Orders orders={orders} view={str('view')} q={str('q')} />}
+      {tab === 'reviews' && <Reviews feedback={feedback} view={str('view')} />}
+      {tab === 'people' && <People store={store} orders={orders} leads={leads} view={str('view')} />}
+      {tab === 'stock' && <Stock store={store} orders={orders} />}
       {tab === 'insights' && <Insights store={store} days={Number(str('days')) || 30} />}
-      {tab === 'salon' && <Salon store={store} />}
-      {tab === 'feedback' && <FeedbackList store={store} />}
     </section>
   )
 }

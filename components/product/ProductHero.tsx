@@ -26,7 +26,16 @@ import styles from './ProductHero.module.css'
  * one calm column on the right — name, family, price, size, quantity, gift, one button — and
  * everything else folded away in accordions.
  */
-export default function ProductHero({ product: f, media }: { product: Fragrance; media: ResolvedMedia[] }) {
+export default function ProductHero({
+  product: f,
+  media,
+  rating,
+}: {
+  product: Fragrance
+  media: ResolvedMedia[]
+  /** published reviews of this hour: average and count */
+  rating?: { value: number; count: number }
+}) {
   const v = f.variants[0]
   // the other size of the same hour: the 15 ml from a 60 ml page, the 60 ml from a 15 ml page
   const other = f.format === 'travel' ? fragrances.find((p) => p.slug === f.parentSlug) : travelFragrances.find((t) => t.parentSlug === f.slug)
@@ -257,6 +266,18 @@ export default function ProductHero({ product: f, media }: { product: Fragrance;
                 {f.family.split(' · ').join(' | ')}
                 {f.format === 'travel' ? ' | 15 ml' : ''}
               </p>
+              {rating && (
+                <a href="#reviews" className={styles.rating}>
+                  <span className={styles.ratingStars} aria-hidden>
+                    {'★★★★★'.slice(0, Math.round(rating.value))}
+                    <span>{'★★★★★'.slice(Math.round(rating.value))}</span>
+                  </span>
+                  <span className={styles.ratingText}>
+                    {rating.value.toFixed(1)}
+                    <span className="sr-only"> out of 5,</span> · {rating.count} review{rating.count === 1 ? '' : 's'}
+                  </span>
+                </a>
+              )}
             </header>
 
             <div className={styles.priceRow}>

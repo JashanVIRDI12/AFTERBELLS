@@ -17,9 +17,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Please check your details' }, { status: 422 })
   }
-  const raw = parsed.data.number.toUpperCase().replace(/\s+/g, '')
-  const number = /^\d+$/.test(raw) ? `AB-${raw}` : raw.replace(/^AB(?=\d)/, 'AB-')
-  const order = await findOrderForGuest(number, parsed.data.email)
+  const order = await findOrderForGuest(parsed.data.number, parsed.data.email)
   if (!order) {
     return NextResponse.json(
       { error: 'We could not find an order with that number and email. Please check both and try again.' },

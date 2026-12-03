@@ -22,9 +22,15 @@ export async function getOrder(id: string) {
 export async function findByRazorpayOrder(razorpayOrderId: string) {
   return (await getStore()).findByRazorpayOrder(razorpayOrderId)
 }
-/** For "track your order": the number and the email must both match. */
+/** "ab 1001", "AB1001" or "1001" → "AB-1001", as guests type it. */
+export const normalizeOrderNumber = (input: string) => {
+  const raw = input.toUpperCase().replace(/\s+/g, '')
+  return /^\d+$/.test(raw) ? `AB-${raw}` : raw.replace(/^AB(?=\d)/, 'AB-')
+}
+
+/** For "track your order" and verified reviews: the number and the email must both match. */
 export async function findOrderForGuest(number: string, email: string) {
-  const o = await (await getStore()).findByNumber(number)
+  const o = await (await getStore()).findByNumber(normalizeOrderNumber(number))
   if (!o || o.status === 'pending' || o.status === 'failed') return undefined
   return o.customer.email.trim().toLowerCase() === email.trim().toLowerCase() ? o : undefined
 }

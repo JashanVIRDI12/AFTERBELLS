@@ -144,9 +144,14 @@ export type CodeCheck = 'ok' | 'wrong' | 'expired' | 'none'
 /** A sign-in code may be tried this many times before it is spent. */
 export const CODE_ATTEMPTS = 5
 
+/**
+ * A client's words: the feedback card in the parcel (/feedback) or a review written on a product page.
+ * Ratings are 1–5; 0 means "not asked" (a product-page review does not rate packaging).
+ */
 export type Feedback = {
   id?: string
   fragrance: string[]
+  /** the overall rating on a product-page review */
   scent: number
   longevity: number
   packaging: number
@@ -154,13 +159,33 @@ export type Feedback = {
   name: string
   orderNumber: string
   consent: boolean
-  /** shown on the site (the guest agreed to be quoted, and the house chose it) */
+  /**
+   * On the site or not. Unset: waiting for the house to read it.
+   * true: shown (a verified buyer's review goes up at once). false: the house took it down.
+   */
   published?: boolean
+  /** 'review' — written on a product page; absent — the feedback card */
+  source?: 'review'
+  /** the writer's order and email matched a paid order that holds this fragrance */
+  verified?: boolean
+  /** the matched order, so the same bottle is reviewed only once (private) */
+  orderId?: string
+  /** private: only to match the order, never shown */
+  email?: string
   at: string
 }
 
 /** A client's words as the site shows them. */
-export type Review = { id: string; fragrance: string[]; scent: number; comments: string; name: string; at: string }
+export type Review = {
+  id: string
+  fragrance: string[]
+  scent: number
+  longevity: number
+  comments: string
+  name: string
+  verified: boolean
+  at: string
+}
 
 /** Per-fragrance stock settings the house controls from /admin. */
 export type InventoryRow = {

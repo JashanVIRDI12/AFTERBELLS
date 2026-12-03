@@ -9,7 +9,7 @@ import Story from '@/components/product/Story'
 import Finishing from '@/components/product/Finishing'
 import OtherHours from '@/components/product/OtherHours'
 import Reviews from '@/components/reviews/Reviews'
-import { getReviews, ratingSummary } from '@/lib/reviews'
+import { average, getReviews, ratingSummary } from '@/lib/reviews'
 
 export function generateStaticParams() {
   return allFragrances.map((f) => ({ slug: f.slug }))
@@ -49,8 +49,10 @@ export default async function FragrancePage(props: PageProps<'/fragrances/[slug]
     ...others.map((o) => o.media[0]),
   ])
 
-  const reviews = await getReviews(f.parentSlug ?? f.slug)
+  const reviewSlug = f.parentSlug ?? f.slug
+  const reviews = await getReviews(reviewSlug, 200)
   const rating = ratingSummary(reviews)
+  const stars = reviews.length ? { value: average(reviews.map((r) => r.scent)) ?? 0, count: reviews.length } : undefined
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -58,7 +60,7 @@ export default async function FragrancePage(props: PageProps<'/fragrances/[slug]
     ...(rating
       ? {
           aggregateRating: { '@type': 'AggregateRating', ...rating, bestRating: 5, worstRating: 1 },
-          review: reviews.map((r) => ({
+          review: reviews.slice(0, 10).map((r) => ({
             '@type': 'Review',
             author: { '@type': 'Person', name: r.name },
             datePublished: r.at.slice(0, 10),
@@ -86,10 +88,10 @@ export default async function FragrancePage(props: PageProps<'/fragrances/[slug]
 
   return (
     <>
-      <ProductHero product={f} media={f.media.map((m) => media[m])} />
+      <ProductHero product={f} media={f.media.map((m) => media[m])} rating={stars} />
       <Story product={f} />
       <Composition product={f} cutout={media[`${f.slug}-cutout`]} />
-      <Reviews reviews={reviews} />
+      <Reviews reviews={reviews} product={{ slug: reviewSlug, name: fragrances.find((x) => x.slug === reviewSlug)?.name ?? f.name }} />
       <Finishing product={f} media={media[`${f.slug}-cap`]} />
       <OtherHours products={others} media={media} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />

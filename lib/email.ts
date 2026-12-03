@@ -3,6 +3,7 @@ import type { Order } from './orders'
 import { formatINR } from './pricing'
 import { site, whatsappLink, isFastPin } from './site'
 import { compliments } from './content'
+import { fragrances, getFragrance } from './catalog'
 
 /**
  * Transactional email through Resend (https://resend.com) — optional.
@@ -111,6 +112,40 @@ export async function sendDispatchEmail(o: Order) {
 <tr><td style="padding:10px 0;border-bottom:1px solid #eadfcd;font-size:11px;letter-spacing:.2em;text-transform:uppercase;text-align:left;color:#6a5c48">Tracking</td><td style="padding:10px 0;border-bottom:1px solid #eadfcd;text-align:right;font-size:13px">${esc(f.tracking ?? '')}</td></tr>
 </table>
 ${button(f.trackingUrl || orderUrl(o), f.trackingUrl ? 'Track your parcel' : 'View your order')}`,
+      ),
+    ),
+  )
+}
+
+/**
+ * "How is it wearing?" — sent when an order is marked delivered. Each button opens the fragrance's review form
+ * with the order already recognised, so the review goes up at once as a verified buyer's.
+ */
+export async function sendReviewRequest(o: Order) {
+  // the hours in the order, by their 60 ml page (a 15 ml or the gift set reviews the same composition)
+  const slugs = [
+    ...new Set(
+      o.totals.lines.flatMap((l) =>
+        l.variantId === '15ml-gift-set' ? fragrances.map((f) => f.slug) : [getFragrance(l.slug)?.parentSlug ?? l.slug],
+      ),
+    ),
+  ].filter((s) => fragrances.some((f) => f.slug === s))
+  if (!slugs.length) return false
+  const buttons = slugs
+    .map((s) => {
+      const f = fragrances.find((x) => x.slug === s)!
+      return button(`${site.url}/fragrances/${s}?review=${encodeURIComponent(o.id)}#reviews`, `Review ${esc(f.name)}`)
+    })
+    .join('')
+  return safely(() =>
+    send(
+      o.customer.email,
+      `How is your After Bells wearing, ${o.customer.name.split(' ')[0]}?`,
+      layout(
+        'Worn it yet?',
+        `<p style="margin:14px 0 6px;font-size:14px;line-height:1.7">${first(o)}, your order <b>${o.number}</b> has arrived. Once you have worn it for a few days, would you tell others how it wears on you? Two lines are plenty.</p>
+<p style="margin:0;font-size:12px;line-height:1.7;color:#6a5c48">Your review appears with your first name and initial, marked as a verified buyer.</p>
+${buttons}`,
       ),
     ),
   )

@@ -70,14 +70,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <Providers>
-          {/* the waitlist stands alone: no shop chrome around it */}
-          <HideOn prefix="/waitlist">
+          {/* the waitlist and the admin stand alone: no shop chrome around them */}
+          <HideOn prefix={['/waitlist', '/admin']}>
             <Preloader />
             <ServiceBar />
             <Header />
           </HideOn>
           <main id="main">{children}</main>
-          <HideOn prefix="/waitlist">
+          <HideOn prefix={['/waitlist', '/admin']}>
             <Footer />
             <CartDrawer />
             <LeadPopup />

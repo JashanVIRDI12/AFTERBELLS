@@ -1,10 +1,10 @@
-import type { Lead, Order, Store } from '@/lib/db'
-import { RESERVING } from '@/lib/db'
+import type { Lead, Order } from '@/lib/db'
 import { fragrances, getVariant } from '@/lib/catalog'
 import { formatINR } from '@/lib/pricing'
 import { site } from '@/lib/site'
 import { leadStatusAction, removeLeadAction } from '../actions'
-import { Back, fmtDate } from './shared'
+import ConfirmButton from './ConfirmButton'
+import { Back, fmtDate, orderFor } from './shared'
 import styles from '../Admin.module.css'
 
 const KIND: Record<Lead['kind'], string> = {
@@ -16,14 +16,6 @@ const KIND: Record<Lead['kind'], string> = {
 }
 const HOUR: Record<string, string> = { 'amber-hour': 'Amber Hour', 'open-sky': 'Open Sky', 'iron-crown': 'Iron Crown', undecided: 'Not sure yet' }
 const interestsOf = (l: Lead) => (l.interests ?? []).map((i) => HOUR[i] ?? i).join(', ')
-
-const VIEWS = [
-  { key: 'open', label: 'To follow up' },
-  { key: 'waitlist', label: 'Waitlist' },
-  { key: 'contacted', label: 'Contacted' },
-  { key: 'ordered', label: 'Ordered' },
-  { key: 'all', label: 'All' },
-] as const
 
 const bag = (l: Lead) => (l.lines ?? []).map((x) => `${getVariant(x.variantId)?.product.name ?? x.variantId}${x.qty > 1 ? ` × ${x.qty}` : ''}`).join(', ')
 const aboutName = (l: Lead) => (l.about ? (getVariant(l.about)?.product.name ?? fragrances.find((f) => f.slug === l.about)?.name ?? l.about) : '')
@@ -48,88 +40,43 @@ function followUp(l: Lead) {
   return hi
 }
 
-/** a paid order from the same person after the lead was taken */
-function orderFor(l: Lead, orders: Order[]) {
-  return orders.find(
-    (o) =>
-      RESERVING.includes(o.status) &&
-      o.createdAt >= l.createdAt.slice(0, 10) &&
-      ((l.email && o.customer.email.toLowerCase() === l.email) || (l.phone && o.customer.phone.replace(/\D/g, '').endsWith(l.phone))),
-  )
+const HINT: Record<string, string> = {
+  open: 'Left a number or email without ordering: at checkout, in the finder, or asking about a sold-out hour. The WhatsApp link opens with a first message ready.',
+  contacted: 'Already messaged. Reopen one to put it back on the list.',
+  ordered: 'Leads who went on to order.',
+  waitlist: 'Joined before the house opened.',
 }
 
-export default async function Leads({ store, view }: { store: Store; view: string }) {
-  const [leads, orders] = await Promise.all([store.listLeads(), store.listOrders()])
-  const rows = leads.map((l) => ({ l, order: orderFor(l, orders) }))
-  // the waitlist is its own list: it is not "to follow up" until the house opens
-  const follow = rows.filter((r) => r.l.kind !== 'waitlist')
-  const counts = {
-    open: follow.filter((r) => !r.order && r.l.status === 'open').length,
-    waitlist: rows.filter((r) => r.l.kind === 'waitlist').length,
-    contacted: rows.filter((r) => !r.order && r.l.status === 'contacted').length,
-    ordered: rows.filter((r) => r.order).length,
-    all: rows.length,
-  }
-  const v = VIEWS.find((x) => x.key === view)?.key ?? 'open'
-  const shown =
-    v === 'waitlist'
-      ? rows.filter((r) => r.l.kind === 'waitlist')
-      : v === 'all'
-        ? rows
-        : (v === 'ordered' ? rows : follow).filter((r) => (v === 'ordered' ? r.order : !r.order && r.l.status === v))
-  const waiting = rows.filter((r) => !r.order && r.l.status === 'open' && r.l.kind === 'checkout').reduce((n, r) => n + (r.l.total ?? 0), 0)
+export default function Leads({ leads, orders, view }: { leads: Lead[]; orders: Order[]; view: 'open' | 'contacted' | 'ordered' | 'waitlist' }) {
+  const rows = [...leads].reverse().map((l) => ({ l, order: orderFor(l, orders) }))
+  const shown = rows.filter(({ l, order }) =>
+    view === 'waitlist'
+      ? l.kind === 'waitlist'
+      : view === 'ordered'
+        ? order
+        : l.kind !== 'waitlist' && !order && (view === 'open' ? l.status === 'open' : l.status !== 'open'),
+  )
+  const back = `tab=people&view=${view}`
 
   return (
     <>
-      <div className={styles.kpis}>
-        <div>
-          <span>To follow up</span>
-          <b>{counts.open}</b>
-        </div>
-        <div>
-          <span>Waitlist</span>
-          <b>{counts.waitlist}</b>
-        </div>
-        <div>
-          <span>Left in checkout bags</span>
-          <b>{formatINR(waiting)}</b>
-        </div>
-        <div>
-          <span>Became orders</span>
-          <b>{counts.ordered}</b>
-        </div>
-      </div>
       <p className={styles.hint}>
-        People who left a number or email without ordering: at checkout, in the finder, asking to hear about a fully reserved fragrance, or
-        on the waitlist. The WhatsApp link opens with a first message ready.{' '}
-        <a href="/api/admin/export?type=waitlist">Waitlist for Excel (CSV)</a> · <a href="/api/admin/export?type=leads">All leads (CSV)</a>
+        {HINT[view]}{' '}
+        {view === 'waitlist' ? <a href="/api/admin/export?type=waitlist">Download (CSV)</a> : <a href="/api/admin/export?type=leads">Download all (CSV)</a>}
       </p>
-      <nav className={styles.tabs} aria-label="Leads">
-        {VIEWS.map((x) => (
-          <a key={x.key} href={`/admin?tab=leads&view=${x.key}`} className={x.key === v ? styles.tabOn : ''} aria-current={x.key === v ? 'page' : undefined}>
-            {x.label} <small>{counts[x.key]}</small>
-          </a>
-        ))}
-      </nav>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>When</th>
-              <th>What</th>
               <th>Who</th>
-              <th>About</th>
+              <th>What</th>
+              <th>When</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {shown.map(({ l, order }) => (
               <tr key={l.id}>
-                <td>{fmtDate(l.updatedAt)}</td>
-                <td>
-                  {KIND[l.kind]}
-                  {l.origin?.source ? <small className={styles.items}> · {l.origin.source}</small> : null}
-                </td>
                 <td className={styles.who}>
                   {l.name || '—'}
                   {l.phone && (
@@ -147,14 +94,14 @@ export default async function Leads({ store, view }: { store: Store; view: strin
                   {l.city || l.pin ? <small>{[l.city, l.pin].filter(Boolean).join(' · ')}</small> : null}
                 </td>
                 <td>
-                  {l.kind === 'checkout' ? (
-                    <>
-                      {bag(l) || '—'}
-                      {l.total ? <small className={styles.items}> · {formatINR(l.total)}</small> : null}
-                    </>
-                  ) : (
-                    (l.kind === 'waitlist' ? interestsOf(l) : aboutName(l)) || '—'
-                  )}
+                  {KIND[l.kind]}
+                  <small className={styles.items}>
+                    {' · '}
+                    {l.kind === 'checkout'
+                      ? `${bag(l) || '—'}${l.total ? ` · ${formatINR(l.total)}` : ''}`
+                      : (l.kind === 'waitlist' ? interestsOf(l) : aboutName(l)) || '—'}
+                    {l.origin?.source ? ` · via ${l.origin.source}` : ''}
+                  </small>
                   {order && (
                     <small className={styles.items}>
                       {' '}
@@ -162,26 +109,29 @@ export default async function Leads({ store, view }: { store: Store; view: strin
                     </small>
                   )}
                 </td>
-                <td>
-                  {!order && (
+                <td className={styles.nowrap}>{fmtDate(l.updatedAt)}</td>
+                <td className={styles.rowActions}>
+                  {!order && l.kind !== 'waitlist' && (
                     <form action={leadStatusAction}>
-                      <Back q={`tab=leads&view=${v}`} />
+                      <Back q={back} />
                       <input type="hidden" name="leadId" value={l.id} />
                       <input type="hidden" name="status" value={l.status === 'open' ? 'contacted' : 'open'} />
-                      <button className={styles.textBtn}>{l.status === 'open' ? 'Mark contacted' : 'Reopen'}</button>
+                      <button className={l.status === 'open' ? `btn btn--ink ${styles.small}` : styles.textBtn}>{l.status === 'open' ? 'Done' : 'Reopen'}</button>
                     </form>
                   )}
                   <form action={removeLeadAction}>
-                    <Back q={`tab=leads&view=${v}`} />
+                    <Back q={back} />
                     <input type="hidden" name="leadId" value={l.id} />
-                    <button className={styles.textBtn}>Remove</button>
+                    <ConfirmButton className={styles.textBtn} message="Delete this lead?">
+                      Delete
+                    </ConfirmButton>
                   </form>
                 </td>
               </tr>
             ))}
             {!shown.length && (
               <tr>
-                <td colSpan={5}>Nothing here yet.</td>
+                <td colSpan={4}>{view === 'open' ? 'Nobody to follow up. All clear.' : 'Nothing here yet.'}</td>
               </tr>
             )}
           </tbody>

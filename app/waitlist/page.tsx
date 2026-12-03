@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 const PERKS = [
   { Icon: KeyRound, title: 'Early access' },
   { Icon: BellRing, title: 'Opening-day message' },
-  { Icon: Gift, title: 'Vials, video & free delivery with every order' },
+  { Icon: Gift, title: 'Vials & a personalised video with every 60 ml bottle' },
 ]
 
 /** Before opening, every page leads here (proxy.ts). */

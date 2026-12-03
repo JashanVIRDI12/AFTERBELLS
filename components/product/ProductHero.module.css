@@ -112,6 +112,27 @@
   text-transform: uppercase;
   color: var(--soft);
 }
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  min-height: 32px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.ratingText {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 4px;
+}
+.ratingStars {
+  letter-spacing: 0.14em;
+  color: var(--gold-b);
+}
+.ratingStars span {
+  opacity: 0.25;
+}
 
 .priceRow {
   display: flex;

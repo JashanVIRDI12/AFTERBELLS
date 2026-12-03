@@ -57,14 +57,3 @@ export function customersFrom(orders: Order[], salon: Set<string>): Customer[] {
     .map(({ fav, ...c }) => ({ ...c, favourite: Object.entries(fav).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' }))
     .sort((a, b) => b.spent - a.spent)
 }
-
-/** Checkouts started but never paid (older than the 30-minute hold), newest first — people to follow up. */
-export function leadsFrom(orders: Order[]) {
-  const paidEmails = new Set(
-    orders.filter((o) => o.status === 'paid' || o.status === 'dispatched' || o.status === 'delivered').map((o) => o.customer.email.toLowerCase()),
-  )
-  return orders
-    .filter((o) => (o.status === 'pending' || o.status === 'failed') && Date.now() - new Date(o.createdAt).getTime() > 30 * 60_000)
-    .filter((o) => !paidEmails.has(o.customer.email.toLowerCase()))
-    .reverse()
-}

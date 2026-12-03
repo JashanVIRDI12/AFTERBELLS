@@ -57,8 +57,22 @@ export async function GET(req: Request) {
   } else if (type === 'feedback') {
     const fb = await store.listFeedback()
     body = csv([
-      ['date', 'fragrance', 'scent', 'longevity', 'packaging', 'comments', 'name', 'order', 'may quote'],
-      ...fb.map((f) => [f.at, f.fragrance.join('; '), f.scent, f.longevity, f.packaging, f.comments, f.name, f.orderNumber, f.consent ? 'yes' : 'no']),
+      ['date', 'from', 'fragrance', 'rating', 'longevity', 'packaging', 'comments', 'name', 'email', 'order', 'verified buyer', 'may quote', 'on the site'],
+      ...fb.map((f) => [
+        f.at,
+        f.source === 'review' ? 'product page' : 'feedback card',
+        f.fragrance.join('; '),
+        f.scent,
+        f.longevity || '',
+        f.packaging || '',
+        f.comments,
+        f.name,
+        f.email ?? '',
+        f.orderNumber,
+        f.verified ? 'yes' : 'no',
+        f.consent ? 'yes' : 'no',
+        f.published === true ? 'yes' : f.published === false ? 'taken down' : 'waiting',
+      ]),
     ])
   } else if (type === 'waitlist') {
     const HOUR: Record<string, string> = { 'amber-hour': 'Amber Hour', 'open-sky': 'Open Sky', 'iron-crown': 'Iron Crown', undecided: 'Not sure yet' }
